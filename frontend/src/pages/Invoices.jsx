@@ -1,26 +1,18 @@
 import { useState, useEffect } from 'react';
-
-const API = import.meta.env.VITE_API_URL || '/api';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Invoices({ user }) {
   const [invoices, setInvoices] = useState([]);
   const [selected, setSelected] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
-  const loadInvoices = () => {
-    const url = user?.role?.toLowerCase() === 'vendor' && user.vendor 
-      ? `${API}/invoices?vendorId=${user.vendor}` 
-      : `${API}/invoices`;
-    fetch(url)
-      .then(r => r.json())
-      .then(setInvoices)
-      .catch(() => {
-        // Fallback placeholder data (for when no real invoices yet)
-        setInvoices([
-          { id: 1, vendor_id: 1, amount: 1240, status: "paid", date: "2025-01-28", due_date: "2025-02-12", file: "INV-884.pdf" },
-          { id: 2, vendor_id: 2, amount: 890, status: "pending", date: "2025-02-01", due_date: "2025-02-18", file: "INV-885.pdf" },
-        ]);
-      });
+  const loadInvoices = async () => {
+    let query = supabase.from('invoices').select('*').order('id', { ascending: false });
+    if (user?.role?.toLowerCase() === 'vendor' && user.vendor) {
+      query = query.eq('vendor_id', Number(user.vendor));
+    }
+    const { data, error } = await query;
+    setInvoices(error ? [] : (data || []));
   };
 
   useEffect(() => { loadInvoices(); }, [user]);
@@ -31,11 +23,8 @@ export default function Invoices({ user }) {
   };
 
   const updateStatus = async (id, status) => {
-    await fetch(`${API}/invoices/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
+    const { error } = await supabase.from('invoices').update({ status }).eq('id', id);
+    if (error) return;
     loadInvoices();
     if (selected && selected.id === id) {
       setSelected({ ...selected, status });

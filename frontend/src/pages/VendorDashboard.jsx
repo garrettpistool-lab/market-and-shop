@@ -6,8 +6,6 @@ import { getVendorContext, planBadgeLabel, vendorCan } from '../lib/plans';
 import RatingAlertsPanel from '../components/RatingAlertsPanel';
 import VendorNotificationsPanel from '../components/VendorNotificationsPanel';
 
-const API = import.meta.env.VITE_API_URL || '/api';
-
 export default function VendorDashboard({ user }) {
   const [myMenu, setMyMenu] = useState([]);
   const [myProduce, setMyProduce] = useState([]);
@@ -46,21 +44,10 @@ export default function VendorDashboard({ user }) {
       setMyProduce(stats.produce);
       setMyTasks(stats.tasks);
     } catch (e) {
-      console.warn('Supabase vendor load failed, trying API fallback:', e.message);
-      try {
-        const [menu, produce, tasks] = await Promise.all([
-          fetch(`${API}/menu-items`).then((r) => r.json()),
-          fetch(`${API}/produce-items`).then((r) => r.json()),
-          fetch(`${API}/tasks`).then((r) => r.json()),
-        ]);
-        setMyMenu((menu || []).filter((i) => i.vendor_id == myVendorId));
-        setMyProduce((produce || []).filter((i) => i.vendor_id == myVendorId));
-        setMyTasks((tasks || []).filter((t) => t.vendor_id == myVendorId));
-      } catch {
-        setMyMenu([]);
-        setMyProduce([]);
-        setMyTasks([]);
-      }
+      console.warn('Supabase vendor load failed:', e.message);
+      setMyMenu([]);
+      setMyProduce([]);
+      setMyTasks([]);
     } finally {
       setLoadingData(false);
     }
@@ -102,19 +89,7 @@ export default function VendorDashboard({ user }) {
         setAdding(false);
         return;
       }
-      const res = await fetch(`${API}/menu-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const item = await res.json();
-        setNewItem({ name: '', price: '', description: '', category: 'Other', time_made: '15 min' });
-        await refreshVendorData();
-        shareToSocial(item, true);
-      } else {
-        alert('Failed to add item. Check Supabase RLS or start the local backend.');
-      }
+      alert(error?.message || 'Failed to add item. Check Supabase RLS.');
     } catch (e) {
       alert('Failed to add item.');
     }
@@ -140,16 +115,7 @@ export default function VendorDashboard({ user }) {
         setAddingProduce(false);
         return;
       }
-      const res = await fetch(`${API}/produce-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        setNewProduce({ name: '', price: '', unit: 'lb', description: '', farm_story: '', organic: 0, category: 'Produce' });
-        await refreshVendorData();
-        alert('Produce added to Farmers Market!');
-      }
+      alert(error.message || 'Failed to add produce.');
     } catch (e) {
       alert('Failed to add produce.');
     }
@@ -196,11 +162,10 @@ export default function VendorDashboard({ user }) {
     const next = item.available ? 0 : 1;
     try {
       const { error } = await supabase.from('menu_items').update({ available: next }).eq('id', item.id);
-      if (!error) {
-        await refreshVendorData();
+      if (error) {
+        alert('Failed to toggle availability');
         return;
       }
-      await fetch(`${API}/menu-items/${item.id}/toggle`, { method: 'POST' });
       await refreshVendorData();
     } catch (e) {
       alert('Failed to toggle availability');
@@ -537,7 +502,7 @@ export default function VendorDashboard({ user }) {
         <h3 className="font-bold text-2xl mb-1">Buy from Other Vendors (B2B)</h3>
         <p className="text-sm text-gray-600 mb-4">Purchase wholesale or overflow produce from peers. Choose to proudly display the seller's name + badge on <span className="font-medium">your public page</span> (great for transparency &amp; storytelling).</p>
         
-        <B2BPurchasePanel myVendorId={myVendorId} API={API} />
+        <B2BPurchasePanel myVendorId={myVendorId} />
       </div>
 
       {/* Vendor Profile Customization */}
@@ -556,11 +521,11 @@ export default function VendorDashboard({ user }) {
             onClick={() => {
               const bio = document.getElementById('bio-input').value;
               const photo = document.getElementById('highlight-photo').value;
-              fetch(`${API}/vendors/${myVendorId}/profile`, {
-                method: 'PATCH',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ bio, highlight_photo: photo })
-              }).then(() => alert('Profile updated! Your bio and highlight photo will show on your public page.'));
+              supabase.from('vendors').update({ bio, highlight_photo: photo }).eq('id', Number(myVendorId))
+                .then(({ error }) => {
+                  if (error) alert(error.message || 'Could not update storefront.');
+                  else alert('Profile updated! Your bio and highlight photo will show on your public page.');
+                });
             }}
             className="px-6 py-3 bg-[#083a9b] text-white rounded-3xl text-sm"
           >
@@ -582,11 +547,11 @@ export default function VendorDashboard({ user }) {
             <button onClick={() => {
               const id = document.getElementById('stripe-id').value;
               if (!id) return alert('Enter Stripe account ID');
-              fetch(`${API}/vendors/${myVendorId}/profile`, {
-                method: 'PATCH',
-                headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({ stripe_account_id: id })
-              }).then(() => alert('Stripe account linked! Customers can now pay via your Stripe during checkout.'));
+              supabase.from('vendors').update({ stripe_account_id: id }).eq('id', Number(myVendorId))
+                .then(({ error }) => {
+                  if (error) alert(error.message || 'Could not save Stripe account.');
+                  else alert('Stripe account saved on your vendor profile.');
+                });
             }} className="mt-2 px-4 py-2 bg-[#635bff] text-white rounded-2xl text-sm">Save Stripe</button>
             <button onClick={() => {
               const mockId = 'acct_placeholder_' + Date.now();
@@ -600,11 +565,11 @@ export default function VendorDashboard({ user }) {
             <button onClick={() => {
               const id = document.getElementById('paypal-id').value;
               if (!id) return alert('Enter PayPal ID/email');
-              fetch(`${API}/vendors/${myVendorId}/profile`, {
-                method: 'PATCH',
-                headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({ paypal_account_id: id })
-              }).then(() => alert('PayPal linked!'));
+              supabase.from('vendors').update({ paypal_account_id: id }).eq('id', Number(myVendorId))
+                .then(({ error }) => {
+                  if (error) alert(error.message || 'Could not save PayPal account.');
+                  else alert('PayPal account saved on your vendor profile.');
+                });
             }} className="mt-2 px-4 py-2 bg-[#00457C] text-white rounded-2xl text-sm">Save PayPal</button>
             <button onClick={() => {
               const mockId = 'paypal_placeholder_' + Date.now();
@@ -730,47 +695,63 @@ export default function VendorDashboard({ user }) {
 }
 
 /* Inline B2B helper component */
-function B2BPurchasePanel({ myVendorId, API }) {
+function B2BPurchasePanel({ myVendorId }) {
   const [others, setOthers] = useState([]);
   const [selected, setSelected] = useState(null);
   const [qty, setQty] = useState(10);
-  const [price, setPrice] = useState(3.5);
+  const [price, setPrice] = useState('');
   const [showBadge, setShowBadge] = useState(true);
   const [sellerName, setSellerName] = useState('');
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
-    fetch(`${API}/produce-items`).then(r => r.json()).then(all => {
-      const filtered = (all || []).filter(p => p.vendor_id !== myVendorId);
+    let cancelled = false;
+    supabase.from('produce_items').select('*').then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) {
+        setOthers([]);
+        return;
+      }
+      const filtered = data.filter((p) => Number(p.vendor_id) !== Number(myVendorId));
       setOthers(filtered.slice(0, 6));
       if (filtered[0]) {
         setSelected(filtered[0]);
-        setPrice(filtered[0].price || 3.5);
+        setPrice(filtered[0].price ?? '');
         setSellerName((filtered[0].name || 'Farm') + ' farm direct');
       }
-    }).catch(() => setOthers([]));
-  }, [myVendorId, API]);
+    });
+    return () => { cancelled = true; };
+  }, [myVendorId]);
 
   const doPurchase = async () => {
     if (!selected || !myVendorId) return;
+    const quantity = parseInt(qty, 10) || 1;
+    const pricePerUnit = parseFloat(price);
+    if (!Number.isFinite(pricePerUnit)) {
+      setMsg('Enter the price per unit from the listing.');
+      return;
+    }
     const body = {
       buyer_vendor_id: myVendorId,
       seller_vendor_id: selected.vendor_id,
       item_id: selected.id,
       item_type: 'produce',
-      quantity: parseInt(qty) || 1,
-      price_per_unit: parseFloat(price) || selected.price,
+      quantity,
+      price_per_unit: pricePerUnit,
+      total: quantity * pricePerUnit,
+      status: 'pending',
       delivery_method: 'pickup',
+      date: new Date().toISOString().slice(0, 10),
       show_seller_badge: showBadge ? 1 : 0,
       seller_name_on_page: showBadge ? (sellerName || `Sourced from ${selected.name}`) : ''
     };
-    try {
-      const res = await fetch(`${API}/vendor-purchases`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-      if (res.ok) {
-        setMsg(`✅ Purchase saved. ${showBadge ? 'The seller badge is now live on your public storefront page.' : ''}`);
-        setTimeout(() => setMsg(''), 3800);
-      }
-    } catch(e){ setMsg('B2B vendor-to-vendor purchase recorded (for testing).'); }
+    const { error } = await supabase.from('vendor_purchases').insert(body);
+    if (error) {
+      setMsg(error.message || 'Could not record the purchase.');
+      return;
+    }
+    setMsg(`Purchase saved. ${showBadge ? 'The seller badge is now live on your public storefront page.' : ''}`);
+    setTimeout(() => setMsg(''), 3800);
   };
 
   return (
@@ -778,7 +759,7 @@ function B2BPurchasePanel({ myVendorId, API }) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-sm">
         {others.length === 0 && <div className="text-gray-500 col-span-3">No peer produce found yet — encourage other vendors to list on Farmers Market.</div>}
         {others.map(item => (
-          <div key={item.id} onClick={()=>{setSelected(item); setPrice(item.price||3.5); setSellerName(item.name+' direct');}}
+          <div key={item.id} onClick={()=>{setSelected(item); setPrice(item.price ?? ''); setSellerName(item.name+' direct');}}
             className={`border p-3 rounded-2xl cursor-pointer hover:border-emerald-400 ${selected?.id===item.id ? 'ring-1 ring-emerald-700 bg-emerald-50' : ''}`}>
             <div>{item.name} <span className="text-gray-400">• ${item.price}/{item.unit}</span></div>
           </div>

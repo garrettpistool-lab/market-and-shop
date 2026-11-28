@@ -9,10 +9,8 @@ A full-stack local vendor marketplace: customers browse storefronts, place order
 | Frontend | Vite 7, React 18, Tailwind CSS, React Router |
 | Auth | Supabase Auth (+ optional Auth0) |
 | Database | Supabase Postgres with Row Level Security |
-| Backend API | Node.js + Express (optional) |
 | Edge functions | Supabase (`notify-low-rating`) |
 | Monitoring | Sentry (optional) |
-| Cache / rate limits | Upstash Redis (optional) |
 
 ## Quick start
 
@@ -31,20 +29,11 @@ npm run dev
 
 Open http://localhost:5173
 
-### Backend (optional)
-
-```bash
-cd backend
-cp .env.example .env.local
-npm install
-npm start
-```
-
 ## Deploy to Vercel
 
 1. Import this repo in [Vercel](https://vercel.com) with **Root Directory** = `frontend`.
 2. Add env vars from `frontend/.env.example`.
-3. Connect Supabase, Auth0, Sentry, and Upstash as needed.
+3. Connect Supabase, Auth0, and Sentry as needed.
 
 ## Roles
 

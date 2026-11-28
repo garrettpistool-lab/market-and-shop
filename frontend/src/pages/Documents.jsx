@@ -1,16 +1,13 @@
 import { useState, useEffect } from 'react';
-
-const API = import.meta.env.VITE_API_URL || '/api';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Documents({ user }) {
   const [docs, setDocs] = useState([]);
   const [name, setName] = useState('');
 
-  const loadDocs = () => {
-    fetch(`${API}/documents`)
-      .then(r => r.json())
-      .then(setDocs)
-      .catch(() => setDocs([]));
+  const loadDocs = async () => {
+    const { data, error } = await supabase.from('documents').select('*').order('id', { ascending: false });
+    setDocs(error ? [] : (data || []));
   };
 
   useEffect(() => {
@@ -19,10 +16,10 @@ export default function Documents({ user }) {
 
   const uploadDoc = async () => {
     if (!name) return;
-    await fetch(`${API}/documents`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: user?.id, name })
+    await supabase.from('documents').insert({
+      user_id: user?.id || null,
+      name,
+      date: new Date().toISOString().slice(0, 10),
     });
     setName('');
     loadDocs();
