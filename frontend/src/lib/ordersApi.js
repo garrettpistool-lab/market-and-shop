@@ -1,22 +1,5 @@
 import { supabase } from './supabaseClient';
 
-const API = import.meta.env.VITE_API_URL || '/api';
-
-function apiUrl(path) {
-  const base = API.endsWith('/') ? API.slice(0, -1) : API;
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
-}
-
-async function tryBackend(path, options) {
-  try {
-    const res = await fetch(apiUrl(path), options);
-    if (!res.ok) return null;
-    return res.json();
-  } catch {
-    return null;
-  }
-}
-
 export async function fetchOrdersForUser(user) {
   if (!user) return [];
 
@@ -31,14 +14,14 @@ export async function fetchOrdersForUser(user) {
       .select('*')
       .eq('vendor_id', vendorId)
       .order('id', { ascending: false });
-    if (!error && data) return data;
-    return (await tryBackend(`/orders?vendorId=${vendorId}`)) || [];
+    if (error) return [];
+    return data || [];
   }
 
   if (role === 'admin') {
     const { data, error } = await supabase.from('orders').select('*').order('id', { ascending: false });
-    if (!error && data) return data;
-    return (await tryBackend('/orders')) || [];
+    if (error) return [];
+    return data || [];
   }
 
   const userId = user.id;
@@ -47,19 +30,11 @@ export async function fetchOrdersForUser(user) {
     .select('*')
     .eq('user_id', userId)
     .order('id', { ascending: false });
-  if (!error && data?.length) return data;
-
-  return (await tryBackend(`/orders?userId=${userId}`)) || [];
+  if (error) return [];
+  return data || [];
 }
 
 export async function placeOrder(orderData) {
-  const backendResult = await tryBackend('/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(orderData),
-  });
-  if (backendResult) return backendResult;
-
   const payload = {
     user_id: orderData.user_id,
     vendor_id: orderData.vendor_id,

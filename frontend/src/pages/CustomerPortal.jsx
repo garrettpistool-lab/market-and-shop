@@ -3,10 +3,17 @@ import { Link } from 'react-router-dom';
 import { useCart } from '../components/CartContext';
 import { fetchOrdersForUser } from '../lib/ordersApi';
 import { getCustomerContext, planBadgeLabel } from '../lib/plans';
+import { supabase } from '../lib/supabaseClient';
 
-let API = import.meta.env.VITE_API_URL || '/api';
-if (API && !API.endsWith('/api')) {
-  API = API.endsWith('/') ? API + 'api' : API + '/api';
+async function loadFavoriteItems(userId) {
+  if (!userId) return [];
+  const { data: rows, error } = await supabase.from('favorites').select('menu_item_id').eq('user_id', userId);
+  if (error || !rows?.length) return [];
+  const ids = rows.map((row) => row.menu_item_id).filter((id) => id != null);
+  if (!ids.length) return [];
+  const { data: items, error: itemsError } = await supabase.from('menu_items').select('*').in('id', ids);
+  if (itemsError) return [];
+  return items || [];
 }
 
 export default function CustomerPortal({ user }) {
@@ -21,17 +28,21 @@ export default function CustomerPortal({ user }) {
   useEffect(() => {
     if (!user) return;
 
-    const userId = user.id || 3;
+    const userId = user.id;
 
     Promise.all([
       fetchOrdersForUser(user).catch(() => []),
-      fetch(`${API}/favorites/${userId}`).then(r => r.json()).catch(() => []),
-      fetch(`${API}/issues`).then(r => r.json()).catch(() => []),
-      fetch(`${API}/loyalty/${userId}`).then(r => r.json()).catch(() => ({points: 0})),
+      loadFavoriteItems(userId),
+      userId
+        ? supabase.from('issues').select('*').eq('user_id', userId).order('id', { ascending: false }).then(({ data }) => data || [])
+        : Promise.resolve([]),
+      userId
+        ? supabase.from('loyalty').select('points').eq('user_id', userId).maybeSingle().then(({ data }) => data || { points: 0 })
+        : Promise.resolve({ points: 0 }),
     ]).then(([orders, favs, iss, loy]) => {
       setRecentOrders(orders.slice(0, 3)); // latest 3
       setFavorites(favs.slice(0, 5));
-      setIssues(iss.filter(i => !i.resolved).slice(0, 3));
+      setIssues(iss.filter(i => i.status !== 'resolved').slice(0, 3));
       setLoyaltyPoints(loy.points || 0);
       setLoading(false);
     });
@@ -172,7 +183,7 @@ export default function CustomerPortal({ user }) {
           ) : (
             <div className="space-y-2 text-sm">
               {issues.map((iss, i) => (
-                <div key={i} className="text-sm">{iss.title || 'Support request'} <span className="text-xs text-gray-400">(Priority handled)</span></div>
+                <div key={i} className="text-sm">{iss.subject || iss.title || 'Support request'} <span className="text-xs text-gray-400">(Priority handled)</span></div>
               ))}
             </div>
           )}

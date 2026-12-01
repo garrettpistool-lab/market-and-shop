@@ -9,7 +9,7 @@ export default function Dashboard({ user }) {
   const [recentActivity, setRecentActivity] = useState([]);
 
   useEffect(() => {
-    // Fetch initial data (fallback to API or direct Supabase)
+    // Fetch initial data from Supabase
     const fetchData = async () => {
       try {
         const { data: vData } = await supabase.from('vendors').select('*');

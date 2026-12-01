@@ -1,8 +1,6 @@
 import { supabase } from './supabaseClient';
 import { fetchEmployeeRecord } from './employeesApi';
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
-
 function normalizeProfile(raw) {
   if (!raw) return null;
   return {
@@ -93,31 +91,9 @@ async function fetchSupabaseProfile(email) {
   return enrichProfile(base);
 }
 
-async function fetchBackendProfile(email) {
-  try {
-    const res = await fetch(`${API_BASE}/api/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim() }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data.needs2FA) return normalizeProfile(data.user);
-    return data.user ? normalizeProfile(data.user) : null;
-  } catch (e) {
-    console.warn('Backend login unavailable:', e.message);
-    return null;
-  }
-}
-
 export async function resolveProfile(email, authUserId) {
   const supabaseProfile = await fetchSupabaseProfile(email);
   if (supabaseProfile) return supabaseProfile;
-
-  const backendProfile = await fetchBackendProfile(email);
-  if (backendProfile && backendProfile.role !== 'guest') {
-    return enrichProfile(normalizeProfile(backendProfile));
-  }
 
   if (authUserId) {
     return enrichProfile(
@@ -130,21 +106,11 @@ export async function resolveProfile(email, authUserId) {
     );
   }
 
-  const fallback = backendProfile || normalizeProfile({ id: 999, name: 'Guest', email, role: 'guest' });
-  return enrichProfile(fallback);
+  return enrichProfile(normalizeProfile({ id: 999, name: 'Guest', email, role: 'guest' }));
 }
 
 export async function signIn(email, password) {
   const normalizedEmail = email.trim().toLowerCase();
-  const authMode = (import.meta.env.VITE_AUTH_MODE || 'hybrid').toLowerCase();
-
-  if (authMode === 'backend') {
-    const profile = await fetchBackendProfile(normalizedEmail);
-    if (!profile || profile.role === 'guest') {
-      throw new Error('No account found. Start the backend (npm start in /backend) or use Supabase auth.');
-    }
-    return profile;
-  }
 
   const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,
@@ -152,15 +118,6 @@ export async function signIn(email, password) {
   });
 
   if (authError) {
-    if (authMode === 'supabase') {
-      throw authError;
-    }
-    const backendProfile = await fetchBackendProfile(normalizedEmail);
-    if (backendProfile && backendProfile.role !== 'guest') {
-      return backendProfile;
-    }
-    const fallbackProfile = await fetchSupabaseProfile(normalizedEmail);
-    if (fallbackProfile) return fallbackProfile;
     throw new Error(authError.message || 'Sign in failed. Check your email and password.');
   }
 

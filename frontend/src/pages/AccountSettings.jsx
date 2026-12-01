@@ -13,64 +13,13 @@ export default function AccountSettings({ user, onProfileUpdate }) {
   const [avatar, setAvatar] = useState(user?.avatar || '');
   const [doordash, setDoordash] = useState(!!user?.doordash_linked);
   const [ubereats, setUbereats] = useState(!!user?.ubereats_linked);
-  const [twoFA, setTwoFA] = useState({ enabled: !!user?.two_factor_enabled, secret: '', otpauth: '', token: '' });
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const API = import.meta.env.VITE_API_URL || '/api';
 
   const customerCtx = getCustomerContext(user);
   const vendorCtx = getVendorContext(user);
   const role = (user?.role || '').toLowerCase();
-
-  const setup2FA = async () => {
-    if (!user?.id) return alert('Login required');
-    try {
-      const res = await fetch(`${API}/2fa/setup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id }),
-      });
-      const data = await res.json();
-      setTwoFA({ ...twoFA, secret: data.secret, otpauth: data.otpauth, enabled: false });
-      setStatus('Scan the otpauth link in your authenticator app.');
-    } catch {
-      setStatus('2FA setup failed (backend offline?)');
-    }
-  };
-
-  const verify2FA = async () => {
-    if (!twoFA.token || twoFA.token.length < 6 || !user?.id) return;
-    try {
-      const res = await fetch(`${API}/2fa/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, token: twoFA.token }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setTwoFA({ ...twoFA, enabled: true });
-        setStatus('2FA enabled for this account.');
-        const saved = JSON.parse(localStorage.getItem('mas_user') || '{}');
-        saved.two_factor_enabled = 1;
-        localStorage.setItem('mas_user', JSON.stringify(saved));
-      } else {
-        setStatus('Invalid code. Try again.');
-      }
-    } catch {
-      setStatus('Verify error');
-    }
-  };
-
-  const disable2FA = async () => {
-    await fetch(`${API}/2fa/disable`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: user.id }),
-    });
-    setTwoFA({ enabled: false, secret: '', otpauth: '', token: '' });
-    setStatus('2FA disabled.');
-  };
 
   const saveProfile = async () => {
     if (!user?.email) return;
@@ -217,48 +166,15 @@ export default function AccountSettings({ user, onProfileUpdate }) {
       </div>
 
       <div className="bg-white border rounded-3xl p-8">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-2">
           <div>
             <div className="font-semibold text-xl">Two-Factor Authentication (2FA)</div>
-            <div className="text-sm text-gray-600">Protect every account. Required on login when enabled.</div>
+            <div className="text-sm text-gray-600">Sign-in uses Supabase Auth. The local mock 2FA API was removed.</div>
           </div>
-          <div className={`px-3 py-1 rounded-full text-xs font-medium ${twoFA.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-            {twoFA.enabled ? 'ENABLED' : 'OFF'}
+          <div className={`px-3 py-1 rounded-full text-xs font-medium ${user?.two_factor_enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>
+            {user?.two_factor_enabled ? 'ENABLED' : 'OFF'}
           </div>
         </div>
-
-        {!twoFA.enabled && !twoFA.otpauth && (
-          <button type="button" onClick={setup2FA} className="px-8 py-3 bg-black text-white rounded-3xl font-semibold">
-            Set Up 2FA
-          </button>
-        )}
-
-        {twoFA.otpauth && (
-          <div className="mt-4 p-4 bg-gray-50 border rounded-2xl text-sm">
-            <div className="font-medium">1. Scan or copy into your authenticator app:</div>
-            <div className="font-mono break-all mt-1 text-xs bg-white p-2 border rounded">{twoFA.otpauth}</div>
-            <div className="mt-3">2. Enter the 6-digit code:</div>
-            <input
-              value={twoFA.token}
-              onChange={(e) => setTwoFA({ ...twoFA, token: e.target.value })}
-              maxLength={6}
-              className="mt-1 w-40 border p-3 font-mono rounded-2xl tracking-[6px]"
-              placeholder="123456"
-            />
-            <button type="button" onClick={verify2FA} className="ml-3 px-6 py-3 bg-emerald-700 text-white rounded-3xl text-sm">
-              Verify &amp; Enable
-            </button>
-          </div>
-        )}
-
-        {twoFA.enabled && (
-          <div>
-            <div className="text-emerald-700 text-sm mb-3">2FA is active on this account.</div>
-            <button type="button" onClick={disable2FA} className="text-xs px-4 py-2 border rounded-2xl">
-              Disable 2FA (not recommended)
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

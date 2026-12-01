@@ -1,17 +1,22 @@
 import { useState, useEffect } from 'react';
-
-const API = import.meta.env.VITE_API_URL || '/api';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Support({ user }) {
   const [issues, setIssues] = useState([]);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
 
-  const loadIssues = () => {
-    fetch(`${API}/issues?userId=${user?.id || 3}`)
-      .then(r => r.json())
-      .then(setIssues)
-      .catch(() => setIssues([]));
+  const loadIssues = async () => {
+    if (!user?.id) {
+      setIssues([]);
+      return;
+    }
+    const { data, error } = await supabase
+      .from('issues')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('id', { ascending: false });
+    setIssues(error ? [] : (data || []));
   };
 
   useEffect(() => {
@@ -19,16 +24,14 @@ export default function Support({ user }) {
   }, [user]);
 
   const submitIssue = async () => {
-    if (!subject || !description) return;
+    if (!subject || !description || !user?.id) return;
 
-    await fetch(`${API}/issues`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: user?.id || 3,
-        subject,
-        description
-      })
+    await supabase.from('issues').insert({
+      user_id: user.id,
+      subject,
+      description,
+      status: 'open',
+      date: new Date().toISOString().slice(0, 10),
     });
 
     setSubject('');
@@ -38,7 +41,7 @@ export default function Support({ user }) {
   };
 
   const resolveIssue = async (id) => {
-    await fetch(`${API}/issues/${id}/resolve`, { method: 'PATCH' });
+    await supabase.from('issues').update({ status: 'resolved' }).eq('id', id);
     loadIssues();
   };
 

@@ -1,23 +1,16 @@
 import { useState, useEffect } from 'react';
-
-const API = import.meta.env.VITE_API_URL || '/api';
+import { supabase } from '../lib/supabaseClient';
 
 export default function Tasks({ user }) {
   const [tasks, setTasks] = useState([]);
 
   useEffect(() => {
-    fetch(`${API}/tasks`)
-      .then(r => r.json())
-      .then(setTasks)
-      .catch(() => setTasks([]));
+    supabase.from('tasks').select('*').order('id', { ascending: false })
+      .then(({ data, error }) => setTasks(error ? [] : (data || [])));
   }, []);
 
   const updateStatus = async (id, status) => {
-    await fetch(`${API}/tasks/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
+    await supabase.from('tasks').update({ status }).eq('id', id);
     setTasks(tasks.map(t => t.id === id ? { ...t, status } : t));
   };
 

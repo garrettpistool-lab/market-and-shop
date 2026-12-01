@@ -1,15 +1,22 @@
 import { useState, useEffect } from 'react';
+import { supabase } from '../lib/supabaseClient';
 
-const API = import.meta.env.VITE_API_URL || '/api';
+async function loadFavoriteItems(userId) {
+  if (!userId) return [];
+  const { data: rows, error } = await supabase.from('favorites').select('menu_item_id').eq('user_id', userId);
+  if (error || !rows?.length) return [];
+  const ids = rows.map((row) => row.menu_item_id).filter((id) => id != null);
+  if (!ids.length) return [];
+  const { data: items, error: itemsError } = await supabase.from('menu_items').select('*').in('id', ids);
+  if (itemsError) return [];
+  return items || [];
+}
 
 export default function Favorites({ user }) {
   const [favorites, setFavorites] = useState([]);
 
   useEffect(() => {
-    fetch(`${API}/favorites/${user?.id || 3}`)
-      .then(r => r.json())
-      .then(setFavorites)
-      .catch(() => setFavorites([]));
+    loadFavoriteItems(user?.id).then(setFavorites);
   }, [user]);
 
   return (

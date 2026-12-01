@@ -17,16 +17,6 @@ export default defineConfig(({ mode }) => {
     'import.meta.env.VITE_AUTH0_CLIENT_ID': JSON.stringify(auth0ClientId),
     'import.meta.env.VITE_AUTH0_ENABLED': JSON.stringify(auth0Enabled ? 'true' : 'false'),
   },
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://localhost:3001',
-        bypass(req) {
-          if (req.url?.startsWith('/api/auth/callback')) return req.url;
-        },
-      },
-    },
-  },
   build: {
     // Raised to silence the chunk size warning (main bundle is ~523 kB because of the full admin portal,
     // heavy pages, Supabase client, Tailwind, etc.). App still works fine.
